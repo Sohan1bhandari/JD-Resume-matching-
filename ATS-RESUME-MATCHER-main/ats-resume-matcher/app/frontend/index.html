@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ATS Resume Matcher — Dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+
+<!-- jsPDF for PDF export -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg:#f3f6f9;
+    --card:#ffffff;
+    --muted:#6b7280;
+    --accent:#2f80ed;
+    --success:#22c55e;
+    --warn:#f59e0b;
+    --danger:#ef4444;
+    --glass: rgba(255,255,255,0.6);
+    --radius:12px;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:var(--bg);
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial;
+    color:#0f172a;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* Header */
+  .site-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:18px;
+    padding:14px 22px;
+    background: #fff;
+    box-shadow:0 6px 18px rgba(16,24,40,0.06);
+    position:sticky;
+    top:0;
+    z-index:50;
+  }
+  .brand{
+    display:flex;align-items:center;gap:12px;
+  }
+  .logo {
+    width:44px;height:44px;border-radius:10px;
+    background:linear-gradient(135deg,var(--accent),#60a5fa);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
+    box-shadow:0 6px 18px rgba(47,128,237,0.18);
+    font-family:sans-serif;
+  }
+  .brand h1{margin:0;font-size:18px}
+  .subtle{color:var(--muted);font-size:13px;margin-top:2px}
+
+  .header-actions{display:flex;gap:10px;align-items:center}
+  .dark-toggle{
+    padding:8px 12px;border-radius:10px;border:none;background:#111827;color:#fff;cursor:pointer;
+  }
+
+  /* Layout */
+  .layout{
+    display:grid;
+    grid-template-columns: 280px 1fr;
+    gap:20px;
+    max-width:1200px;
+    margin:26px auto;
+    padding:0 20px;
+  }
+
+  /* Left sidebar */
+  .panel{
+    background:var(--card);
+    border-radius:var(--radius);
+    padding:18px;
+    box-shadow:0 6px 20px rgba(2,6,23,0.04);
+  }
+
+  .upload-area{
+    border:2px dashed #e6eefc;
+    padding:16px;
+    border-radius:12px;
+    text-align:center;
+    cursor:pointer;
+    transition:all 0.15s;
+    background:linear-gradient(180deg, rgba(47,128,237,0.02), rgba(47,128,237,0.01));
+  }
+  .upload-area.dragover{ transform: translateY(-4px); box-shadow:0 10px 30px rgba(47,128,237,0.06); }
+  .upload-area input{ display:none; }
+
+  .upload-area .big{ font-size:16px; font-weight:600; color:#0f172a; }
+  .upload-area .muted{ display:block; color:var(--muted); font-size:13px; margin-top:6px; }
+
+  .file-list{ margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:360px; overflow:auto; padding-right:6px; }
+  .file-item{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px;border-radius:10px;background:#fbfdff;border:1px solid #eef6ff;
+    font-size:14px;color:#0f172a;
+  }
+  .file-meta{display:flex;gap:8px;align-items:center}
+  .remove-btn{background:transparent;border:0;color:var(--danger);cursor:pointer;font-weight:700}
+
+  /* Main area */
+  .main{
+    min-height:520px;
+  }
+  .card{
+    background:var(--card);padding:18px;border-radius:var(--radius);box-shadow:0 6px 20px rgba(2,6,23,0.04);
+  }
+
+  .jd-label{font-weight:700;margin-bottom:8px}
+  textarea#jd{width:100%;min-height:160px;padding:12px;border-radius:10px;border:1px solid #e6eefc;font-size:14px;resize:vertical;background:#fbfdff}
+
+  .controls{display:flex;gap:12px;align-items:center;margin-top:12px}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;border:0;background:var(--accent);color:white;font-weight:700;cursor:pointer;
+  }
+  .btn.secondary{background:#f3f4f6;color:#111827;font-weight:600;border:1px solid #e6eefc}
+
+  /* Top loader (animated progress bar scanning) */
+  .top-loader{
+    height:8px;background:#e6eefc;border-radius:999px;overflow:hidden;margin-top:12px;display:none;
+  }
+  .top-loader .bar{
+    height:100%; width:0; background:linear-gradient(90deg,var(--accent),#60a5fa); border-radius:999px; 
+    transition: width 1.2s ease;
+  }
+
+  /* Results area / dashboard */
+  .results-grid{ margin-top:18px; display:grid; grid-template-columns: 1fr; gap:14px; }
+
+  .resume-card{
+    display:grid;grid-template-columns: 1fr 140px;gap:16px;align-items:center;padding:16px;border-radius:12px;background:#fbfdff;border:1px solid #eef6ff;
+  }
+
+  .resume-info h3{ margin:0;font-size:16px}
+  .small { font-size:13px;color:var(--muted); margin-top:6px; }
+
+  /* progress bars (clean modern) */
+  .score-row{ display:flex;gap:10px;align-items:center;margin-top:8px }
+  .score-name{ width:110px; font-weight:600; font-size:13px; color:#0f172a; }
+  .progress-wrap{ flex:1; background:#eef7ff; border-radius:8px; padding:6px; }
+  .progress{ height:12px; border-radius:8px; background:linear-gradient(90deg,var(--accent),#60a5fa); width:0%; transition: width 1s ease; }
+
+  /* right column */
+  .right-actions{ text-align:right }
+  .badge { display:inline-block;padding:6px 10px;border-radius:999px;font-weight:700;color:#fff; }
+  .badge.top { background:gold;color:#062024; }
+  .download { margin-top:6px; display:inline-block;padding:8px 10px;border-radius:8px;background:var(--success);color:#fff;border:0; cursor:pointer; font-weight:700 }
+
+  /* skill cloud */
+  .skill-cloud{ margin-top:18px; display:flex;flex-wrap:wrap; gap:8px }
+  .tag{ padding:8px 10px;border-radius:999px;background:#f1f5f9;color:#0f172a;font-weight:700;font-size:13px;border:1px solid #e6eefc; }
+
+  /* comparison panel (sidebar right in card) */
+  .compare-panel{ display:flex;flex-direction:column; gap:8px; align-items:flex-end; }
+
+  /* responsive */
+  @media (max-width:880px){
+    .layout{ grid-template-columns: 1fr; padding:12px; }
+    .resume-card{ grid-template-columns: 1fr; }
+    .compare-panel{ align-items:flex-start; text-align:left; }
+    .right-actions{ text-align:left }
+  }
+</style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="brand">
+      <div class="logo">ATS</div>
+      <div>
+        <div style="font-weight:800">ATS Resume Matcher</div>
+        <div class="subtle">Smart resume scoring • Quick screening</div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div style="font-size:13px;color:var(--muted)">API Key: <strong>test123</strong></div>
+      <button class="dark-toggle" id="darkBtn">Toggle Dark</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: Upload / Files -->
+    <aside class="panel">
+      <div id="uploadArea" class="upload-area">
+        <div class="big">Drag & drop resumes here</div>
+        <div class="muted">or <button id="browseBtn" style="all:unset;color:var(--accent);font-weight:700;cursor:pointer">browse files</button> (PDF / DOCX / TXT)</div>
+        <input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt" />
+      </div>
+
+      <div style="margin-top:14px;font-weight:700">Files</div>
+      <div class="file-list" id="fileList"></div>
+
+      <div style="margin-top:14px;font-weight:700">Skill Cloud (Missing Skills)</div>
+      <div id="skillCloud" class="skill-cloud"><span class="tag" style="opacity:0.6">No data</span></div>
+
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <div class="card">
+        <div style="flex:1">
+          <div class="jd-label">Job Description</div>
+          <textarea id="jd" placeholder="Paste job description here..."></textarea>
+
+          <div class="controls" style="margin-top:14px">
+            <button class="btn" id="analyzeBtn">Analyze Resumes</button>
+            <button class="btn secondary" id="clearBtn" style="margin-left:6px">Clear Files</button>
+          </div>
+
+          <div class="top-loader" id="topLoader" aria-hidden="true">
+            <div class="bar" id="topBar"></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="results-container" id="resultsContainer" style="margin-top:18px"></div>
+
+    </main>
+  </div>
+
+<script>
+  // short helpers
+  const $ = id => document.getElementById(id);
+
+  // state
+  let files = []; // File objects
+  let apiBase = ""; // not used here, same origin assumed
+  const apiKey = "test123";
+
+  // Elements
+  const fileInput = $('fileInput');
+  const uploadArea = $('uploadArea');
+  const browseBtn = $('browseBtn');
+  const fileList = $('fileList');
+  const analyzeBtn = $('analyzeBtn');
+  const jdArea = $('jd');
+  const resultsContainer = $('resultsContainer');
+  const topLoader = $('topLoader');
+  const topBar = $('topBar');
+  const skillCloud = $('skillCloud');
+  const clearBtn = $('clearBtn');
+
+  // Drag & drop handling (Upload 3 style: full modern UI + progress)
+  ['dragenter','dragover'].forEach(e=>{
+    uploadArea.addEventListener(e, ev=>{
+      ev.preventDefault(); ev.stopPropagation();
+      uploadArea.classList.add('dragover');
+    });
+  });
+  ['dragleave','drop'].forEach(e=>{
+    uploadArea.addEventListener(e, ev=>{
+      ev.preventDefault(); ev.stopPropagation();
+      uploadArea.classList.remove('dragover');
+    });
+  });
+
+  uploadArea.addEventListener('drop', (ev)=>{
+    const dropped = Array.from(ev.dataTransfer.files || []);
+    addFiles(dropped);
+  });
+
+  // browse button triggers input
+  browseBtn.addEventListener('click', ()=> fileInput.click());
+  fileInput.addEventListener('change', ()=> addFiles(Array.from(fileInput.files)));
+
+  function addFiles(selected){
+    const supported = ['.pdf','.docx','.txt'];
+    for (let f of selected){
+      const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+      if (!supported.includes(ext)) continue;
+      // avoid duplicates by name+size
+      if (files.some(x=> x.name===f.name && x.size===f.size)) continue;
+      files.push(f);
+    }
+    renderFileList();
+  }
+
+  function renderFileList(){
+    fileList.innerHTML = '';
+    if (files.length===0){
+      fileList.innerHTML = `<div style="color:var(--muted)">No files selected</div>`;
+      return;
+    }
+    files.forEach((f, idx)=>{
+      const item = document.createElement('div');
+      item.className = 'file-item';
+      item.innerHTML = `
+        <div class="file-meta">
+          <div style="width:40px;height:40px;border-radius:8px;background:#eef8ff;display:flex;align-items:center;justify-content:center;color:var(--accent);font-weight:800">${f.name[0].toUpperCase()}</div>
+          <div>
+            <div style="font-weight:700">${f.name}</div>
+            <div class="small">${(f.size/1024|0)} KB • ${f.type || 'file'}</div>
+          </div>
+        </div>
+        <div>
+          <button class="remove-btn" data-idx="${idx}">Remove</button>
+        </div>
+      `;
+      fileList.appendChild(item);
+    });
+
+    // attach remove handlers
+    fileList.querySelectorAll('.remove-btn').forEach(btn=>{
+      btn.onclick = () => {
+        const i = +btn.dataset.idx;
+        files.splice(i,1);
+        renderFileList();
+      }
+    });
+  }
+
+  clearBtn.addEventListener('click', ()=> {
+    files = []; renderFileList(); resultsContainer.innerHTML=''; skillCloud.innerHTML = `<span class="tag" style="opacity:0.6">No data</span>`;
+  });
+
+  // top loader functions
+  function startTopLoader(){
+    topLoader.style.display='block';
+    topBar.style.width = '6%';
+    // simulate scanning movement
+    let p = 6;
+    window.topLoaderInterval = setInterval(()=>{
+      p = (p + 12) % 94;
+      topBar.style.width = (10 + (p/1.5)) + '%';
+    }, 400);
+  }
+  function stopTopLoader(){
+    clearInterval(window.topLoaderInterval);
+    topBar.style.width='0%';
+    topLoader.style.display='none';
+  }
+
+  // analyze button: collects files and JD and calls /check_multiple_resumes
+  analyzeBtn.addEventListener('click', async ()=>{
+    if (files.length===0){ alert('Please add at least one resume'); return; }
+    if (!jdArea.value.trim()){ alert('Please paste the job description'); jdArea.focus(); return; }
+
+    // build formData
+    const fd = new FormData();
+    files.forEach(f=> fd.append('resume_files', f));
+    fd.append('jd_text', jdArea.value.trim());
+
+    // show loader
+    startTopLoader();
+    resultsContainer.innerHTML = '';
+
+    try{
+      const resp = await fetch('/check_multiple_resumes', {
+        method:'POST',
+        headers: { 'X-API-KEY': apiKey },
+        body: fd
+      });
+
+      if (!resp.ok){
+        stopTopLoader();
+        const err = await resp.json().catch(()=>({error:'Server error'}));
+        alert('Server error: ' + (err.detail || err.error || 'Check logs'));
+        return;
+      }
+
+      const payload = await resp.json();
+
+      // payload.sorted_by_score expected (from backend) OR payload.results
+      const results = payload.sorted_by_score || payload.results || payload.results_sorted || [];
+
+      // display results as dashboard (Dashboard B style: show list + main)
+      renderResults(results);
+
+    } catch (e){
+      alert('Failed to connect to backend. Ensure backend is running and this frontend is served from same origin.');
+    } finally {
+      stopTopLoader();
+    }
+  });
+
+  // render results: cards + skill cloud + progress bars animation
+  function renderResults(results){
+    resultsContainer.innerHTML = '';
+    skillCloud.innerHTML = '';
+
+    // aggregate missing skills counts
+    const missingCounts = {};
+    results.forEach(r=>{
+      const arr = (r.analysis && r.analysis.missing_skills) || (r.missing || []);
+      for (const s of arr){
+        const key = s.trim();
+        if (!key) continue;
+        missingCounts[key] = (missingCounts[key] || 0) + 1;
+      }
+    });
+
+    // draw skill cloud
+    if (Object.keys(missingCounts).length===0){
+      skillCloud.innerHTML = `<span class="tag" style="opacity:0.6">No missing skills found</span>`;
+    } else {
+      const entries = Object.entries(missingCounts).sort((a,b)=>b[1]-a[1]);
+      entries.forEach(([skill,count])=>{
+        const tag = document.createElement('div');
+        tag.className='tag';
+        tag.textContent = `${skill} (${count})`;
+        skillCloud.appendChild(tag);
+      });
+    }
+
+    // top ranked label is first element
+    results.forEach((r, idx)=>{
+      const card = document.createElement('div');
+      card.className = 'resume-card';
+
+      const info = document.createElement('div');
+      info.className = 'resume-info';
+      const filename = r.file_name || r.filename || 'Resume';
+      const analysis = r.analysis || r;
+
+      info.innerHTML = `<h3>${filename}</h3>
+        <div class="small">Missing: ${ (analysis.missing_skills || analysis.missing || []).join(', ') || 'None' }</div>
+        <div class="score-row"><div class="score-name">Keyword</div><div class="progress-wrap"><div class="progress" data-target="${analysis.keyword_match_score || analysis.keyword || 0}"></div></div></div>
+        <div class="score-row"><div class="score-name">TF-IDF</div><div class="progress-wrap"><div class="progress" data-target="${analysis.tfidf_score || analysis.tfidf || 0}"></div></div></div>
+        <div class="score-row"><div class="score-name">Final</div><div class="progress-wrap"><div class="progress" data-target="${analysis.final_score || analysis.final || 0}"></div></div></div>
+      `;
+
+      const actions = document.createElement('div');
+      actions.className = 'compare-panel';
+
+      if (idx===0){
+        const topBadge = document.createElement('div');
+        topBadge.className = 'badge top';
+        topBadge.textContent = '🏆 Best';
+        actions.appendChild(topBadge);
+      }
+
+      const finalVal = analysis.final_score || analysis.final || 0;
+      const finalBadge = document.createElement('div');
+      finalBadge.style.marginTop='6px';
+      finalBadge.innerHTML = `<div style="font-weight:800;font-size:18px">${finalVal}%</div><div class="small" style="color:var(--muted)">Final Score</div>`;
+
+      const downloadBtn = document.createElement('button');
+      downloadBtn.className = 'download';
+      downloadBtn.textContent = 'Download PDF';
+      downloadBtn.onclick = ()=> downloadPdfReport(filename, analysis);
+
+      actions.appendChild(finalBadge);
+      actions.appendChild(downloadBtn);
+
+      card.appendChild(info);
+      card.appendChild(actions);
+
+      resultsContainer.appendChild(card);
+    });
+
+    // animate progress bars
+    requestAnimationFrame(() => {
+      const bars = document.querySelectorAll('.progress');
+      bars.forEach((b,i)=>{
+        const target = +b.dataset.target || 0;
+        // animate incremental from 0 to target
+        setTimeout(()=>{
+          b.style.width = Math.max(2, Math.min(100, target)) + '%';
+        }, 120 * i);
+      });
+    });
+  }
+
+  // PDF generation using jsPDF
+  async function downloadPdfReport(filename, analysis){
+    try{
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({unit:'pt', format:'a4'});
+      const title = 'ATS Resume Match Report';
+      doc.setFontSize(18);
+      doc.text(title, 40, 60);
+
+      doc.setFontSize(12);
+      doc.text(`Resume: ${filename}`, 40, 100);
+      doc.text(`Keyword Match Score: ${analysis.keyword_match_score || analysis.keyword || 0}%`, 40, 125);
+      doc.text(`TF-IDF Score: ${analysis.tfidf_score || analysis.tfidf || 0}%`, 40, 145);
+      doc.text(`Final Score: ${analysis.final_score || analysis.final || 0}%`, 40, 165);
+      doc.text('Missing Skills:', 40, 195);
+      const missing = (analysis.missing_skills || analysis.missing || []);
+      const offsetStart = 215;
+      const wrapWidth = 520;
+      if (missing.length===0){
+        doc.text('None', 60, offsetStart);
+      } else {
+        // draw each missing skill on new line
+        let y = offsetStart;
+        missing.forEach(m=>{
+          doc.text('- ' + m, 60, y);
+          y += 18;
+        });
+      }
+
+      const safeName = filename.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_\-\.]/g,'');
+      doc.save(`${safeName}_ATS_Report.pdf`);
+    } catch (e){
+      alert('Could not generate PDF: ' + e.message);
+    }
+  }
+
+  // dark toggle
+  $('darkBtn').addEventListener('click', ()=> document.body.classList.toggle('dark'));
+
+  // initial
+  renderFileList();
+
+</script>
+</body>
+</html>
